@@ -1,0 +1,42 @@
+name: Build PulseForge
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (fetches JUCE)
+        shell: bash
+        run: |
+          EXTRA=""
+          if [ "$RUNNER_OS" = "macOS" ]; then EXTRA='-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'; fi
+          cmake -B build -DCMAKE_BUILD_TYPE=Release "$EXTRA"
+
+      - name: Engine test (no JUCE needed)
+        shell: bash
+        run: |
+          cmake --build build --config Release --target pf_engine_test
+          if [ -f build/Release/pf_engine_test.exe ]; then ./build/Release/pf_engine_test.exe; else ./build/pf_engine_test; fi
+
+      - name: Build VST3
+        run: cmake --build build --config Release --target PulseForge_VST3
+
+      - name: Build Standalone
+        run: cmake --build build --config Release --target PulseForge_Standalone
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PulseForge-${{ runner.os }}
+          path: |
+            build/PulseForge_artefacts/Release/VST3/
+            build/PulseForge_artefacts/Release/Standalone/
